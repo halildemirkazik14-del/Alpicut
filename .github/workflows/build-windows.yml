@@ -1,0 +1,77 @@
+name: Alpicut Windows
+
+on:
+  push:
+    branches: [windows]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # 1) Arayüz + fontlar, yapay zekâ kütüphaneleri, ses efektleri (APK ile aynı adım; ffmpeg Linux'ta hazır)
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Araçlar (ffmpeg, unzip)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg unzip > /dev/null
+      - name: Paketleri kur (kilitli sürümler)
+        run: npm ci --no-audit --no-fund
+      - name: Fontlar, yapay zekâ kütüphaneleri, ses efektleri, müzik kataloğu
+        run: node scripts/fetch-assets.mjs
+      - name: Test dosyalarını dışarıda bırak
+        run: rm -rf www/labmedia
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: www
+          path: www
+          retention-days: 2
+
+  # 2) Windows .exe (kurulum + taşınabilir)
+  windows:
+    needs: web
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: www
+          path: desktop/www
+      - name: Simge
+        shell: bash
+        run: cp ../assets/icon-only.png icon.png
+      - name: Electron kur
+        run: npm install --no-audit --no-fund
+      - name: Derle
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win --publish never
+      - name: Dosyaları topla
+        shell: bash
+        run: mkdir -p out && cp dist/*.exe out/ && ls -la out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Alpicut-Windows
+          path: desktop/out/*.exe
+      - name: Sürüm yayınla
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: win-v1.7.${{ github.run_number }}
+          name: Alpicut Windows v1.7.${{ github.run_number }}
+          make_latest: false
+          body: |
+            **Alpicut-Kurulum-….exe** → normal kurulum (masaüstü kısayolu oluşturur).
+            **Alpicut-Tasinabilir-….exe** → kurmadan çift tıklayıp çalıştır.
+
+            İmzasız olduğu için Windows "bilinmeyen yayımcı" uyarısı verebilir: **Ek bilgi → Yine de çalıştır**.
+          files: desktop/out/*.exe

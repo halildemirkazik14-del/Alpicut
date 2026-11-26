@@ -20,3 +20,8 @@ www/labmedia/
 # Graphify çıktısı
 graphify-out/
 lab/media/
+
+# Windows sürümü derleme çıktıları
+desktop/www/
+desktop/dist/
+desktop/icon.png

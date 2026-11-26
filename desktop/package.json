@@ -1,0 +1,39 @@
+{
+  "name": "alpicut-desktop",
+  "productName": "Alpicut",
+  "version": "1.7.0",
+  "description": "Alpicut — dikey kısa video editörü (Windows)",
+  "author": "Halil Demirkazık",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.alpicut.app",
+    "productName": "Alpicut",
+    "files": ["main.js", "icon.png", "www/**/*"],
+    "asar": true,
+    "directories": { "output": "dist" },
+    "win": {
+      "icon": "icon.png",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Alpicut",
+      "artifactName": "Alpicut-Kurulum-${version}.exe"
+    },
+    "portable": { "artifactName": "Alpicut-Tasinabilir-${version}.exe" }
+  }
+}
