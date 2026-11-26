@@ -1,6 +1,7 @@
 // Alpicut Windows — aynı www/ arayüzünü masaüstü penceresinde çalıştırır.
-const { app, BrowserWindow, protocol, net, session, shell, Menu } = require('electron');
+const { app, BrowserWindow, protocol, net, session, shell, Menu, ipcMain } = require('electron');
 const path = require('node:path');
+const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 
 const WWW = path.join(__dirname, 'www');
@@ -24,7 +25,7 @@ function createWindow() {
     title: 'Alpicut',
     icon: path.join(__dirname, 'icon.png'),
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
   win.loadURL('app://alpicut/index.html');
   // Dış bağlantılar (API anahtarı sayfaları vb.) varsayılan tarayıcıda açılır.
@@ -40,22 +41,15 @@ app.whenReady().then(() => {
   protocol.handle('app', (req) => {
     const { pathname } = new URL(req.url);
     const file = path.normalize(path.join(WWW, decodeURIComponent(pathname)));
-    if (!file.startsWith(WWW)) return new Response('Bulunamadı', { status: 404 });
+    if (!file.startsWith(WWW) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return new Response('Bulunamadı', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
   });
 
-  // Yapay zekâ servisleri (Claude, ChatGPT, Gemini…) tarayıcı CORS'u yüzünden reddetmesin:
-  // Android'de CapacitorHttp'nin yaptığını burada yanıt başlıklarıyla yapıyoruz — yalnızca uygulamanın kendi isteklerinde.
-  session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
-
-    if (!/^https:/.test(details.url)) return cb({});
-    const h = { ...details.responseHeaders };
-    for (const k of Object.keys(h)) if (/^access-control-allow-/i.test(k)) delete h[k];
-    h['Access-Control-Allow-Origin'] = ['app://alpicut'];
-    h['Access-Control-Allow-Headers'] = ['*'];
-    h['Access-Control-Allow-Methods'] = ['GET, POST, PUT, DELETE, OPTIONS'];
-    if (details.method === 'OPTIONS') return cb({ responseHeaders: h, statusLine: 'HTTP/1.1 204 No Content' });
-    cb({ responseHeaders: h });
+  // Yapay zekâ servisleri: tarayıcı CORS'una takılan JSON istekleri Android'deki CapacitorHttp gibi buradan gider.
+  ipcMain.handle('alpicut:http', async (_e, { url, method = 'POST', headers = {}, data } = {}) => {
+    if (!/^https:\/\//.test(String(url))) throw new Error('Yalnızca https');
+    const r = await net.fetch(url, { method, headers, body: data == null || method === 'GET' ? undefined : JSON.stringify(data) });
+    return { status: r.status, data: await r.text() };
   });
 
   // Mikrofon (seslendirme kaydı) ve tam ekran izinleri; gerisi kapalı.

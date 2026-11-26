@@ -35,7 +35,8 @@ export function chatProvider() {
 export const setChatProvider = (p) => lsSet('alpicut.chatProv', p);
 export const connectedChat = () => CHAT_PROVIDERS.filter((p) => hasKey(p));
 
-function native() { return !!window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.CapacitorHttp; }
+// Android: CapacitorHttp · Windows: masaüstü köprüsü (aynı arayüz)
+function native() { return (window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.CapacitorHttp) || window.alpicutDesktop?.http || null; }
 
 // fetch; CORS/ağ hatasında Android'de yerel HTTP ile dene (yalnızca JSON)
 async function jfetch(url, { method = 'POST', headers = {}, body } = {}) {
@@ -44,7 +45,7 @@ async function jfetch(url, { method = 'POST', headers = {}, body } = {}) {
     r = await fetch(url, { method, headers: { 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined });
   } catch (e) {
     if (!native()) throw new Error('Bağlantı kurulamadı — internetini kontrol et');
-    const res = await window.Capacitor.Plugins.CapacitorHttp.request({ url, method, headers: { 'content-type': 'application/json', ...headers }, data: body });
+    const res = await native().request({ url, method, headers: { 'content-type': 'application/json', ...headers }, data: body });
     const j = typeof res.data === 'string' ? JSON.parse(res.data || '{}') : res.data;
     if (res.status >= 400) throw new Error(errMsg(j, res.status));
     return j;

@@ -17,7 +17,7 @@
   "build": {
     "appId": "com.alpicut.app",
     "productName": "Alpicut",
-    "files": ["main.js", "icon.png", "www/**/*"],
+    "files": ["main.js", "preload.js", "icon.png", "www/**/*"],
     "asar": true,
     "directories": { "output": "dist" },
     "win": {
