@@ -1,0 +1,185 @@
+{
+ "assets": {
+  "ok": true,
+  "sfx": 1373,
+  "sfxCats": {
+   "Oyun & retro": 541,
+   "Para & kasa": 34,
+   "Müzik vuruşları": 38,
+   "Darbe & boom": 82,
+   "Arayüz & tık": 19,
+   "Ev & günlük": 110,
+   "Bilim kurgu": 79,
+   "Çeşitli": 129,
+   "Doğa": 57,
+   "Yaratık": 80,
+   "Whoosh": 22,
+   "Bildirim & zil": 33,
+   "Komik & meme": 5,
+   "Kalabalık & alkış": 6,
+   "Spor": 9,
+   "Hayvanlar": 28,
+   "Ulaşım": 31,
+   "İnsan sesleri": 37,
+   "Teknoloji": 22,
+   "Ortam": 11
+  },
+  "music": 1245,
+  "musicSample": [
+   "Akustik & folk: Lijepa nasa domovino instrumental cijeli [Public domain]",
+   "Akustik & folk: Soviet Anthem Instrumental 1955 [Public domain]",
+   "Anton Dmytrovych Lebedynets, Pavlo Tychyna: Anthem of the Ukrainian Soviet Socialist Republic (Instrumental) [Public domain]"
+  ],
+  "gfonts": 1751,
+  "fontsOk": "lazy",
+  "ms": 27
+ },
+ "fontsBundled": {
+  "ok": true,
+  "Barlow Condensed": true,
+  "Anton": true,
+  "Bebas Neue": true,
+  "Montserrat": true,
+  "Pacifico": true,
+  "Bangers": true,
+  "ms": 47
+ },
+ "googleFont": {
+  "ok": true,
+  "check": true,
+  "ms": 69
+ },
+ "tts": {
+  "ok": true,
+  "size": 155692,
+  "dur": 3.529433,
+  "ms": 4530
+ },
+ "whisper": {
+  "ok": true,
+  "lang": "turkish",
+  "text": " Merhaba bu bir alt yazı testidir. Kolçak güzeldi.",
+  "words": [
+   " Merhaba@0.42",
+   " bu@0.80",
+   " bir@1.02",
+   " alt@1.32",
+   " yazı@1.44",
+   " testidir.@1.84",
+   " Kolçak@2.60",
+   " güzeldi.@3.10"
+  ],
+  "segment": false,
+  "msgs": [
+   "Model hazırlanıyor: onnx-community/whisper-tiny_timestamped",
+   "Model: onnx-community/whisper-tiny_timestamped",
+   "Konuşma metne çevriliyor…"
+  ],
+  "ms": 5534
+ },
+ "studio": {
+  "ok": true,
+  "outSize": 338868,
+  "rnnoise": "ok vad=0.845 frame=480",
+  "ms": 730
+ },
+ "segmenter": {
+  "ok": true,
+  "personCoverage": 0.514,
+  "faces": 1,
+  "face0": {
+   "x": 0.48927875243664715,
+   "y": 0.2265625,
+   "w": 0.2884990253411306,
+   "h": 0.23125,
+   "score": 0.9230531454086304
+  },
+  "liveMs": 1,
+  "fullMs": 25.5,
+  "ms": 794
+ },
+ "sfxDecode": {
+  "ok": true,
+  "res": [
+   "Sfx deathscream alien1:1.50",
+   "Sfx coin double7:0.09",
+   "Sfx movement ladder2a:0.07",
+   "Bell 03:1.78",
+   "Sfx100v2 misc 24:0.69",
+   "Bite small2:0.35",
+   "Misc 02:0.58",
+   "Scarlatti Keyboard Sonata K119 bars 143 168:6.00"
+  ],
+  "ms": 58
+ },
+ "musicHead": {
+  "ok": true,
+  "status": 206,
+  "cors": null,
+  "first": "Lijepa nasa domovino instrumental cijeli",
+  "ms": 108
+ },
+ "pipeline": {
+  "ok": true,
+  "n": 8,
+  "tCap": 9320,
+  "cues": [
+   "0.16 Mephaba kataslar.",
+   "2.38 Bugün çok güzel bir",
+   "3.82 maciz edik.",
+   "5.08 İkinci yaradaharik abi gol",
+   "7.48 geldi."
+  ],
+  "before": 13,
+  "after": 11.5,
+  "jumpcut": "1 boşluk kesildi, video 1.5 sn kısaldı",
+  "denoise": "1 konuşma sesi temizlendi (Hışırtı giderici (güçlü))",
+  "issues": [
+   "İlk 2 saniyede dikkat çeken bir başlık (hook) yok — izleyici kaydırıp geçebilir."
+  ],
+  "ms": 11789
+ },
+ "segVideo": {
+  "ok": true,
+  "covMin": 0.706,
+  "covMax": 0.772,
+  "jitter": 0.0086,
+  "msPerFrame": 22.7,
+  "work": "180x320",
+  "ms": 729
+ },
+ "maskCache": {
+  "ok": true,
+  "buildMs": 2187,
+  "perFrameMs": 1.96,
+  "coverage": 0.726,
+  "frames": 20,
+  "ms": 5214
+ },
+ "ui": {
+  "ok": true,
+  "shots": {
+   "Yapay zekâ": true,
+   "Ses efekti": false,
+   "Müzik": false,
+   "Şablon": false
+  },
+  "ms": 25087
+ },
+ "logs": [
+  "warning: env.wasm.numThreads is set to 4, but this will not work unless you enable crossOriginIsolated mode. See https://web.dev/cross-origin-isolation-guide/ for more info.",
+  "warning: W1204 20:44:55.280999 2136208 gl_context.cc:1118] OpenGL error checking is disabled",
+  "warning: W1204 20:44:55.420000 2136208 gl_context.cc:1118] OpenGL error checking is disabled",
+  "error: INFO: Created TensorFlow Lite XNNPACK delegate for CPU.",
+  "warning: W1204 20:44:55.510000 2136208 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.",
+  "error: INFO: Created TensorFlow Lite XNNPACK delegate for CPU.",
+  "warning: W1204 20:44:55.636999 2136208 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.",
+  "warning: [.WebGL-0x13f43b8bcc00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+  "warning: [.WebGL-0x13f43b8c4400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+  "warning: [.WebGL-0x13f43b8bcc00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+  "warning: [.WebGL-0x13f43b8bcc00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)",
+  "warning: Canvas2D: Multiple readback operations using getImageData are faster with the willReadFrequently attribute set to true. See: https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-will-read-frequently",
+  "warning: Canvas2D: Multiple readback operations using getImageData are faster with the willReadFrequently attribute set to true. See: https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-will-read-frequently"
+ ],
+ "totalMs": 58273
+}
