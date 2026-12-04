@@ -86,9 +86,5 @@ export const I = {
   chat: s('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
 };
 
-// v1.12 logo (Grafit): kare içinde "A", altın bir kesik — sade, ağırbaşlı
-export const LOGO = `<svg viewBox="0 0 96 96" aria-hidden="true">
-<rect x="8" y="8" width="80" height="80" rx="18" style="fill:var(--surface);stroke:var(--line)" stroke-width="2"/>
-<path d="M30 66 L48 26 L66 66" fill="none" style="stroke:var(--text)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M24 56 L72 44" style="stroke:var(--primary)" stroke-width="6" stroke-linecap="round"/>
-</svg>`;
+// v1.13 logo: mor oynat üçgeni içinde makas-"A", yeşil kıvılcım
+export const LOGO = `<svg viewBox="0 0 96 96" aria-hidden="true"><image href="img/logo.png" width="96" height="96"/></svg>`;
