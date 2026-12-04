@@ -165,6 +165,13 @@ jobs:
           git init -q && git checkout -q -b ci-results && git config user.name ci && git config user.email ci@alpicut.local
           git add -A && git commit -qm "ci $GITHUB_RUN_NUMBER" && git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-results || true
 
+      - name: Önizleme APK'sını dala koy (telefondan indirmek için)
+        if: github.ref != 'refs/heads/main'
+        run: |
+          mkdir -p /tmp/apk && cp Alpicut.apk /tmp/apk/ && cd /tmp/apk
+          git init -q && git checkout -q -b apk-preview && git config user.name ci && git config user.email ci@alpicut.local
+          git add -A && git commit -qm "apk $GITHUB_RUN_NUMBER ${GITHUB_SHA}" && git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-preview
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Alpicut-APK
