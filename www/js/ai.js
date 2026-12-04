@@ -14,6 +14,7 @@ import { lsGet, lsSet } from './storage.js';
 import { PROVIDERS, CHAT_PROVIDERS, getKey, setKey, getModel, setModel, getBase, setBase, hasKey, testKey, openExternal, chatProvider, setChatProvider, connectedChat, ask, transcribeOpenAI, agent } from './aiapi.js';
 import { toWav } from './studio.js';
 import { star } from './favs.js';
+import { mergeVoiceCues } from './voice-cues.js';
 
 const SR16 = 16000;
 
@@ -69,14 +70,18 @@ export const ASR_SIZES = [['base', 'Dengeli · önerilen (~80 MB)'], ['small', '
 function runWhisper(audio, size, language, onMsg) {
   return new Promise((resolve, reject) => {
     const w = asrWorker();
+    const timeout = setTimeout(() => reject(new Error('Whisper yanıt vermedi; tekrar dene.')), 240000);
+    const done = (fn, v) => { clearTimeout(timeout); w.onmessage = null; w.onerror = null; w.onmessageerror = null; fn(v); };
     w.onmessage = (e) => {
       const m = e.data;
-      if (m.type === 'done') resolve(m);
-      else if (m.type === 'error') reject(new Error(m.message));
+      if (m.type === 'done') done(resolve, m);
+      else if (m.type === 'error') done(reject, new Error(m.message));
       else onMsg(m);
     };
-    w.onerror = (e) => reject(new Error(e.message || 'İşçi hatası'));
-    w.postMessage({ cmd: 'run', audio, size, language, wordLevel: true });
+    w.onerror = (e) => done(reject, new Error(e.message || 'Whisper hatası'));
+    w.onmessageerror = () => done(reject, new Error('Whisper yanıtı okunamadı'));
+    try { w.postMessage({ cmd: 'run', audio, size, language, wordLevel: true }); }
+    catch (e) { done(reject, e); }
   });
 }
 
@@ -97,7 +102,11 @@ function speechChunks(x, sr, maxLen = 25) {
     const v = i < n && voiced[i];
     if (v) { if (st < 0) st = i; gap = 0; } else if (st >= 0) { gap++; if (gap > fill || i === n) { const e = i - gap + 1; if (e - st >= minOn) regs.push([st, e]); st = -1; gap = 0; } }
   }
-  if (!regs.length) return [{ s: 0, e: x.length / sr }];
+  if (!regs.length) {
+    const out = [];
+    for (let t = 0; t < x.length / sr; t += maxLen) out.push({ s: t, e: Math.min(x.length / sr, t + maxLen) });
+    return out;
+  }
   // bölgeleri maxLen'e kadar birleştir, kenarlara pay
   const out = [];
   let cur = null;
@@ -157,14 +166,37 @@ function dropSilentWords(words, x, sr) {
 }
 
 // Programlı otomatik altyazı (Alpi-co ve panel kullanır). Dönen: satır sayısı
-export async function autoCaptions({ lang = 'turkish', size, provider, maxWords = 4, music = false, fix = false, onStatus = () => {}, onPct = () => {} } = {}) {
+let captionsRunning = false;
+export async function autoCaptions(options = {}) {
+  if (captionsRunning) throw new Error('Başka bir altyazı işlemi sürüyor, bitince tekrar dene.');
+  captionsRunning = true;
+  try { return await generateCaptions(options); }
+  finally {
+    worker?.terminate();
+    worker = null;
+    captionsRunning = false;
+  }
+}
+
+async function generateCaptions({ lang = 'turkish', size, provider, maxWords = 4, music = false, fix = false, audioClip, onStatus = () => {}, onPct = () => {} } = {}) {
   const P = app.P;
   if (!P) throw new Error('Proje yok');
-  provider = provider || lsGet('alpicut.asrProv', hasKey('groq') ? 'groq' : hasKey('openai') ? 'openai' : 'local');
+  provider = audioClip ? 'local' : provider || lsGet('alpicut.asrProv', hasKey('groq') ? 'groq' : hasKey('openai') ? 'openai' : 'local');
   size = size || lsGet('alpicut.asrSize2', 'base');
   onStatus('Ses hazırlanıyor…'); onPct(2);
-  const mix = await mixProjectAudio({ includeMusic: music });
-  if (mix.peak < 0.005) throw new Error('Projede konuşma sesi bulunamadı');
+  const clip = audioClip && P.audio.find((a) => a.id === audioClip.id);
+  if (audioClip && !clip) throw new Error('Ses kaydı artık projede değil');
+  const take = clip && { id: clip.id, mediaId: clip.mediaId, in: clip.in, out: clip.out };
+  let mix;
+  if (take) {
+    const m = app.engine.media.get(take.mediaId);
+    if (!m) throw new Error('Kaydın ses dosyası bulunamadı');
+    const { data } = await decodeMono(m, SR16, { from: take.in, to: take.out });
+    let peak = 0;
+    for (const value of data) peak = Math.max(peak, Math.abs(value));
+    mix = { data, peak };
+  } else mix = await mixProjectAudio({ includeMusic: music });
+  if (mix.peak < 0.005) throw new Error(take ? 'Kayıtta konuşma sesi bulunamadı' : 'Projede konuşma sesi bulunamadı');
   let words = [], segment = false;
   if (provider === 'openai' || provider === 'groq') {
     onStatus(`${provider === 'groq' ? 'Groq Whisper large-v3' : 'OpenAI Whisper'} ile yazıya dökülüyor…`); onPct(20);
@@ -218,9 +250,6 @@ export async function autoCaptions({ lang = 'turkish', size, provider, maxWords 
       done++;
       onPct(55 + (done / pieces.length) * 37);
     }
-    // belleği boşalt (telefonda uygulamanın kapanmasını önler)
-    try { worker?.terminate(); } catch (_) { /* yoksay */ }
-    worker = null;
   }
   words = words.filter((w) => w.t && !/^\[.*\]$/.test(w.t) && !/^\(.*\)$/.test(w.t) && isFinite(w.s) && isFinite(w.e)).sort((x, y) => x.s - y.s);
   words = dropSilentWords(words, mix.data, SR16);
@@ -228,7 +257,7 @@ export async function autoCaptions({ lang = 'turkish', size, provider, maxWords 
   words = words.filter((w, i) => !(i >= 3 && [1, 2, 3].every((k) => words[i - k].t === w.t)));
   if (!words.length) throw new Error('Konuşma algılanamadı');
   let cues = buildCues(words, maxWords);
-  if (fix && chatProvider()) {
+  if (!take && fix && chatProvider()) {
     onStatus('Yapay zekâ yazım ve noktalamayı düzeltiyor…'); onPct(92);
     try {
       const out = await ask(`Aşağıdaki otomatik altyazı satırlarındaki yazım, Türkçe karakter ve noktalama hatalarını düzelt. Anlamı ve kelime sayısını mümkün olduğunca koru. Satır sayısı AYNI kalsın. Sadece "numara) metin" biçiminde döndür.\n\n${cues.map((c, i) => `${i + 1}) ${c.text}`).join('\n')}`, { maxTokens: 4000 });
@@ -245,6 +274,25 @@ export async function autoCaptions({ lang = 'turkish', size, provider, maxWords 
   }
   const PN = app.P;
   if (!PN || PN.id !== P.id) throw new Error('Proje değişti; altyazı eklenmedi');
+  if (take) {
+    const live = PN.audio.find((x) => x.id === take.id);
+    if (!live || live.mediaId !== take.mediaId || live.in !== take.in || live.out !== take.out) {
+      throw new Error('Kayıt değişti; altyazı eklenmedi');
+    }
+    const subs = PN.subs || clone(SUB_BASE);
+    const prev = subs.cues || [];
+    const merged = mergeVoiceCues(prev, cues, { start: live.start,
+      duration: Math.min(take.out - take.in, mix.data.length / SR16), offset: subs.offset || 0 });
+    if (merged.added.length) {
+      subs.cues = merged.cues;
+      subs.words = merged.cues.flatMap((c) => c.words || []);
+      if (!prev.length) subs.source = segment ? 'asr-segment' : 'asr-word';
+      PN.subs = subs;
+      app.commit();
+    }
+    onPct(100);
+    return merged.added.length;
+  }
   if (!PN.subs) PN.subs = clone(SUB_BASE);
   PN.subs.cues = cues;
   PN.subs.offset = 0;

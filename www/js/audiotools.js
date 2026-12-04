@@ -20,7 +20,9 @@ export async function decodeMono(media, sr = SR, { from = 0, to = Infinity, onPr
     const n = ab.length, ch = ab.numberOfChannels;
     const out = new Float32Array(n);
     for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) out[i] += d[i] / ch; }
-    res = { data: out, sr: ab.sampleRate, dur: n / ab.sampleRate };
+    const i0 = Math.max(0, Math.min(n, Math.round(from * ab.sampleRate)));
+    const i1 = Math.max(i0, Math.min(n, Math.round(to * ab.sampleRate)));
+    res = { data: out.slice(i0, i1), sr: ab.sampleRate, dur: (i1 - i0) / ab.sampleRate };
   }
   if (cache.size > 6) cache.delete(cache.keys().next().value);
   cache.set(ck, res);
