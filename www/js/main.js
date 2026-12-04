@@ -2,7 +2,7 @@
 import { journal, flushJournal, journalSaved, recoveryFor, setSaveHook } from './guard.js';
 import { app, $, h, uid, clone, fmt, toast, busy, selected } from './state.js';
 import { I, LOGO } from './icons.js';
-import { Engine, layoutClips, curvePts } from './engine.js';
+import { Engine, layoutClips, curvePts, flatLayers, projectMediaIds } from './engine.js';
 import { RATIOS, DEFAULT_FILTERS, SUB_BASE, FX_BASE, TEXT_BASE, anim } from './presets.js';
 import { renderTimeline, bindTimeline, syncScroll, setZoom, markSelection } from './timeline.js';
 import { layerAt, hasKeys, setKey, writeProp, splitKeys } from './kf.js';
@@ -521,21 +521,13 @@ function projectMenu(p) {
   });
 }
 
-function mediaIds(P) {
-  const s = new Set();
-  P.clips.forEach((c) => s.add(c.mediaId));
-  P.layers.forEach((l) => { if (l.mediaId) s.add(l.mediaId); });
-  P.audio.forEach((a) => s.add(a.mediaId));
-  return s;
-}
-
 async function deleteProject(id) {
   const all = await store.allProjects();
   const target = all.find((p) => p.id === id);
   if (!target) return;
   const keep = new Set();
-  all.filter((p) => p.id !== id).forEach((p) => mediaIds(p.data).forEach((m) => keep.add(m)));
-  for (const m of mediaIds(target.data)) if (!keep.has(m) && !inAssets(m)) { try { await store.delMedia(m); } catch (_) { /* yoksay */ } }
+  all.filter((p) => p.id !== id).forEach((p) => projectMediaIds(p.data).forEach((m) => keep.add(m)));
+  for (const m of projectMediaIds(target.data)) if (!keep.has(m) && !inAssets(m)) { try { await store.delMedia(m); } catch (_) { /* yoksay */ } }
   await store.delProject(id);
 }
 
@@ -578,13 +570,13 @@ async function openProject(id) {
     P.subs = P.subs || clone(SUB_BASE);
     P.fx = { ...clone(FX_BASE), ...(P.fx || {}) };
     const missing = [];
-    for (const mid of mediaIds(P)) {
+    for (const mid of projectMediaIds(P)) {
       if (app.engine.media.has(mid)) continue;
       const m = await store.getMedia(mid);
       if (m) registerMedia(m); else missing.push({ id: mid, name: P.mediaNames?.[mid] || mid });
     }
     // kullanıcı LUT'ları
-    for (const o of [...P.clips, ...P.layers]) {
+    for (const o of [...P.clips, ...flatLayers(P)]) {
       const lid = o.lut?.id;
       if (lid && !lid.startsWith('b:') && !lutStore.has(lid)) { const r = await store.getMedia(lid).catch(() => null); if (r) lutStore.set(lid, r); }
     }
