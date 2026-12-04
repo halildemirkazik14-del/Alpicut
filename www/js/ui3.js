@@ -6,7 +6,7 @@ import { fields, openSheet, closeSheet, refreshSheet, itemStart, itemLen } from 
 import { COLOR_BASE, BUILTIN_LUTS, lutStore, parseCube, curveSamples, CURVE_IDENTITY, getGrader } from './gl.js';
 import { FX_LIST, FX_CATS, STICKER_EMOJI, STICKER_BADGES, STICKER_SETS, applyLayerFx, drawSticker } from './fxlib.js';
 import { decodeMono, findSilences, detectBeats, loudness, startMic } from './audiotools.js';
-import { layoutClips } from './engine.js';
+import { layoutClips, projectMediaIds } from './engine.js';
 import { anim, RATIOS, FONTS, TEXT_BASE, TEXT_TEMPLATES } from './presets.js';
 import { store, lsGet, lsSet, saveVideo } from './storage.js';
 import { drawText } from './render.js';
@@ -864,8 +864,7 @@ export async function exportPackage(projectId) {
   const rec = await store.getProject(projectId);
   if (!rec) return;
   const P = rec.data;
-  const ids = new Set();
-  P.clips.forEach((c) => ids.add(c.mediaId)); P.layers.forEach((l) => l.mediaId && ids.add(l.mediaId)); P.audio.forEach((a) => ids.add(a.mediaId));
+  const ids = projectMediaIds(P);
   const media = [];
   const blobs = [];
   for (const id of ids) {

@@ -6,7 +6,7 @@
 //   • Ses ayrıca, kayıpsız ve senkron karıştırılır (mixdown.js) → AAC (olmazsa Opus)
 //   • Sonuç her cihazda aynı, kare atlamasız MP4
 import * as MB from './lib/mediabunny.js';
-import { layoutClips, curvePts, curveSrc, flatLayers, projectDuration } from './engine.js';
+import { layoutClips, curvePts, curveSrc, flatLayers, projectDuration, exportRange } from './engine.js';
 import { mixdownStream, rollingAnalyser } from './mixdown.js';
 import { diskTarget } from './opfs.js';
 
@@ -135,9 +135,10 @@ export async function exportOffline(engine, { res = 1, fps = 30, bitrate = 10e6,
   const P = engine.P;
   const dur = projectDuration(P);
   // v1.9: giriş-çıkış aralığı (ör. 10–15. sn) — yalnızca o bölüm dışa aktarılır
-  const r0 = range ? Math.max(0, Math.min(dur, +range[0] || 0)) : 0;
-  const r1 = range ? Math.max(r0 + 1 / fps, Math.min(dur, +range[1] || dur)) : dur;
-  const F0 = Math.round(r0 * fps), F1 = Math.max(F0 + 1, Math.round(r1 * fps));
+  const [r0, r1] = exportRange(dur, range);
+  const endFrame = Math.max(1, Math.round(dur * fps));
+  const F0 = Math.min(endFrame - 1, Math.round(r0 * fps));
+  const F1 = Math.max(F0 + 1, Math.round(r1 * fps));
   const N = F1 - F0;
   if (r0 > 0) coverCanvas = null;
   const oldScale = engine.baseScale || engine.scale;
@@ -199,7 +200,7 @@ export async function exportOffline(engine, { res = 1, fps = 30, bitrate = 10e6,
 
     // 3) kareler
     stage('Kareler oluşturuluyor…');
-    const items = videoItems(engine, P, fps, Math.round(dur * fps)).filter((v) => v.f1 >= F0 && v.f0 < F1).map((v) => ({ ...v, f0: Math.max(v.f0, F0), f1: Math.min(v.f1, F1 - 1) }));
+    const items = videoItems(engine, P, fps, endFrame).filter((v) => v.f1 >= F0 && v.f0 < F1).map((v) => ({ ...v, f0: Math.max(v.f0, F0), f1: Math.min(v.f1, F1 - 1) }));
     const cur = new Map(); // öğe id -> tuval
     engine.frameFor = (it) => cur.get(it.id) || null;
     for (let f = F0; f < F1; f++) {

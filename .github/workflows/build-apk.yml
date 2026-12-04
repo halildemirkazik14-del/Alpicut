@@ -101,7 +101,7 @@ jobs:
 
       - name: Uygulama simgesi ve açılış ekranı
         continue-on-error: true
-        run: npx @capacitor/assets generate --android --iconBackgroundColor '#0C0C0E' --iconBackgroundColorDark '#0C0C0E' --splashBackgroundColor '#0C0C0E' --splashBackgroundColorDark '#0C0C0E'
+        run: npx @capacitor/assets generate --android --iconBackgroundColor '#181330' --iconBackgroundColorDark '#181330' --splashBackgroundColor '#0C0C0E' --splashBackgroundColorDark '#0C0C0E'
 
       - name: Senkronize et
         run: npx cap sync android

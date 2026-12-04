@@ -83,15 +83,33 @@ export function projectDuration(P) {
   let d = lay.length ? lay[lay.length - 1].end : 0;
   P.layers.forEach((l) => { d = Math.max(d, l.end); });
   P.audio.forEach((a) => { d = Math.max(d, a.start + (a.out - a.in)); });
-  if (P.subs?.cues?.length) d = Math.max(d, P.subs.cues[P.subs.cues.length - 1].end + (P.subs.offset || 0));
+  const subOffset = Number(P.subs?.offset) || 0;
+  for (const cue of P.subs?.cues || []) {
+    if (Number.isFinite(cue.end)) d = Math.max(d, cue.end + subOffset);
+  }
   return Math.max(d, 0.1);
+}
+
+// Her iki dışa aktarma motoru aynı sınırları kullanır.
+export function exportRange(d, range) {
+  const start = range ? clamp(Number(range[0]), 0, d) : 0;
+  const end = range ? clamp(Number(range[1]), 0, d) : d;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) throw new Error('Geçerli bir dışa aktarma aralığı seç.');
+  return [start, end];
 }
 
 // grup katmanlarının çocuklarıyla birlikte düz liste
 export function flatLayers(P) {
   const out = [];
-  (P.layers || []).forEach((l) => { out.push(l); if (l.kind === 'group') (l.children || []).forEach((c) => out.push(c)); });
+  function visit(layers) {
+    for (const l of layers || []) { out.push(l); if (l.kind === 'group') visit(l.children); }
+  }
+  visit(P.layers);
   return out;
+}
+
+export function projectMediaIds(P) {
+  return new Set([...P.clips, ...flatLayers(P), ...P.audio].map((item) => item.mediaId).filter(Boolean));
 }
 
 export class Engine {
@@ -131,8 +149,10 @@ export class Engine {
     this.P = P;
     const ids = new Set([...P.clips.map((c) => c.id), ...flatLayers(P).map((l) => l.id), ...P.audio.map((a) => a.id)]);
     for (const [id, el] of this.els) {
-      if (!ids.has(id)) { try { el.pause(); } catch (_) { /* yoksay */ } }
+      if (!ids.has(id)) this._releaseEl(id, el);
     }
+    const mediaIds = projectMediaIds(P);
+    for (const id of this.imgs.keys()) if (!mediaIds.has(id)) this.imgs.delete(id);
     this.resize();
     this.requestDraw();
   }
@@ -250,7 +270,7 @@ export class Engine {
       src.connect(gain); gain.connect(hp); hp.connect(lo); lo.connect(mid); mid.connect(hi); hi.connect(post);
       const dry = ac.createGain(), out = ac.createGain();
       post.connect(dry); dry.connect(out);
-      const node = { gain, hp, lo, mid, hi, comp, post, dry, out, wet: [], role: null, sig: '', vfx: 'none', compOn: false, v: 1 };
+      const node = { src, gain, hp, lo, mid, hi, comp, post, dry, out, wet: [], role: null, sig: '', vfx: 'none', compOn: false, v: 1 };
       this.nodes.set(el, node);
       this._route(node, 'voice');
     } catch (e) { console.warn('ses bağlanamadı', e); }
@@ -335,6 +355,22 @@ export class Engine {
   }
 
   // ---------- elemanlar ----------
+  _releaseEl(id, el) {
+    const n = this.nodes.get(el);
+    if (n) {
+      for (const node of [n.src, n.gain, n.hp, n.lo, n.mid, n.hi, n.comp, n.post, n.dry, n.out, ...n.wet]) {
+        try { node.disconnect(); } catch (_) { /* yoksay */ }
+        if (node.stop) { try { node.stop(); } catch (_) { /* yoksay */ } }
+      }
+      this.nodes.delete(el);
+    }
+    el.pause();
+    el.removeAttribute('src');
+    el.load();
+    el.remove();
+    this.els.delete(id);
+  }
+
   elFor(item) {
     const m = this.media.get(item.mediaId);
     if (!m) return null;
@@ -354,12 +390,11 @@ export class Engine {
     let el = this.els.get(item.id);
     // v1.6: proxy hazırsa önizlemede hafif kopya; dışa aktarmada her zaman orijinal
     const src = (m.purl && m.kind === 'video' && !this.exporting && proxyMode() !== 'off') ? m.purl : m.url;
-    if (el && el._mid !== m.id) { el.pause(); el = null; }
-    else if (el && el._src !== src && !this.playing) {
-      const ct = el.currentTime; el.pause();
-      try { this.nodes.get(el)?.out.disconnect(); } catch (_) { /* yoksay */ }
-      this.nodes.delete(el); el.removeAttribute('src'); try { el.load(); } catch (_) { /* yoksay */ } el.remove();
-      el = null; this._carry = ct;
+    let carry = null;
+    if (el && (el._mid !== m.id || (el._src !== src && !this.playing))) {
+      if (el._mid === m.id) carry = el.currentTime;
+      this._releaseEl(item.id, el);
+      el = null;
     }
     if (!el) {
       el = document.createElement(m.kind === 'audio' ? 'audio' : 'video');
@@ -370,7 +405,7 @@ export class Engine {
       el.setAttribute('playsinline', '');
       el.setAttribute('webkit-playsinline', '');
       el.src = src;
-      if (this._carry != null) { const ct = this._carry; this._carry = null; el.addEventListener('loadedmetadata', () => { try { el.currentTime = ct; } catch (_) { /* yoksay */ } }, { once: true }); }
+      if (carry != null) el.addEventListener('loadedmetadata', () => { try { if (!el.seeking && el._tgt == null) el.currentTime = carry; } catch (_) { /* yoksay */ } }, { once: true });
       el.addEventListener('seeked', () => {
         if (el._want != null && !this.playing && Math.abs(el.currentTime - el._want) > 0.04) { const w = el._want; el._want = null; try { el.currentTime = w; } catch (_) { /* yoksay */ } }
         this.requestDraw();
@@ -431,12 +466,20 @@ export class Engine {
   sync(t) {
     const P = this.P;
     const lay = layoutClips(P.clips);
+    const layers = flatLayers(P);
+    const keep = new Set();
+    let warmSlots = 3;
+    const needed = (id, start, end) => {
+      if (t >= start && t < end) { keep.add(id); return true; }
+      if (t < start && start - t < 1.5 && warmSlots > 0) { warmSlots--; keep.add(id); return true; }
+      return false;
+    };
     // v1.11: bindirme kopyası (aynı medya, aynı başlangıç ve kaynak noktası) ana klibin video çözücüsünü paylaşır —
     // telefon aynı videoyu iki kez çözmez, iki eleman birbirini bekletip donmaz
     const share = new Map();
     if (!this.exporting) {
-      for (const l of flatLayers(P)) {
-        if (l.kind !== 'media' || l.loop) continue;
+      for (const l of layers) {
+        if (l.kind !== 'media' || l.loop || l.hidden || (l.volume ?? 0) > 0 || t >= l.end || l.start - t >= 1.5) continue;
         const host = lay.find((L) => L.clip.mediaId === l.mediaId && L.clip.type === 'video' && (L.clip.speed || 1) === 1 && !curvePts(L.clip) && !L.clip.freeze && Math.abs(L.start - l.start) < 1e-3 && Math.abs(L.start + L.len - l.end) < 0.05 && Math.abs((L.clip.in || 0) - (l.in || 0)) < 1e-3);
         if (host) share.set(l.id, host.clip.id);
       }
@@ -444,8 +487,8 @@ export class Engine {
     this._share = share;
     lay.forEach((L, i) => {
       const c = L.clip;
+      if (c.type === 'image' || !needed(c.id, L.start, L.end)) return;
       const el = this.elFor(c);
-      if (c.type === 'image') return;
       const active = t >= L.start && t < L.end;
       const local = t - L.start;
       let vol = c.volume ?? 1;
@@ -468,8 +511,8 @@ export class Engine {
       } else this._syncEl(el, active, c.in + local * (c.speed || 1), c.speed || 1, vol, c, 'voice');
       if (!active && t < L.start && L.start - t < 1.5) this._prepare(el, c.in);
     });
-    flatLayers(P).forEach((l) => {
-      if (l.kind !== 'media') return;
+    layers.forEach((l) => {
+      if (l.kind !== 'media' || l.hidden || this.media.get(l.mediaId)?.kind === 'image' || !needed(l.id, l.start, l.end)) return;
       const el = this.elFor(l);
       if (!el || el.tagName === 'IMG') return;
       const active = t >= l.start && t < l.end;
@@ -481,8 +524,9 @@ export class Engine {
       if (!active && t < l.start && l.start - t < 1.5) this._prepare(el, l.in || 0);
     });
     P.audio.forEach((a) => {
-      const el = this.elFor(a);
       const len = a.out - a.in;
+      if (!needed(a.id, a.start, a.start + len)) return;
+      const el = this.elFor(a);
       const active = t >= a.start && t < a.start + len;
       const local = t - a.start;
       let vol = a.volume ?? 1;
@@ -494,6 +538,7 @@ export class Engine {
       this._syncEl(el, active, a.in + local, 1, vol, a, a.sfx ? 'sfx' : 'music');
       if (!active && t < a.start && a.start - t < 1.5) this._prepare(el, a.in);
     });
+    for (const [id, el] of this.els) if (!keep.has(id)) this._releaseEl(id, el);
   }
 
   // ---------- çizim ----------
@@ -507,7 +552,7 @@ export class Engine {
     return img;
   }
 
-  draw(t = this.t) {
+  draw(t = this.t, duration = this.duration()) {
     const P = this.P;
     if (!P) return;
     const ctx = this.ctx;
@@ -542,7 +587,7 @@ export class Engine {
       if (box) this.boxes.set(l.id, box);
     });
     if (!this.exporting || P.subs?.burn !== false) drawSubtitles(ctx, P.subs, t, env);
-    drawFx(ctx, P.fx, t, this.duration(), env);
+    drawFx(ctx, P.fx, t, duration, env);
 
     if (!this.exporting && !this._noSel) this._drawSelection(ctx, t);
   }
@@ -647,11 +692,11 @@ export class Engine {
   }
 
   // ---------- oynatma ----------
-  play() {
+  play({ restartAtEnd = true } = {}) {
     if (!this.P) return;
     this.ensureAudio();
     const d = this.duration();
-    if (this.t >= d - 0.05) this.t = 0;
+    if (restartAtEnd && this.t >= d - 0.05) this.t = 0;
     this.playing = true;
     this._t0 = this.t;
     this._n0 = performance.now();
@@ -668,7 +713,7 @@ export class Engine {
     if (now - q.at < 1000 || q.n < 10) return;
     const avg = q.sum / q.n; q.sum = 0; q.n = 0; q.at = now;
     let pq = this._pq;
-    if (avg > 38 && pq > 0.5) pq = Math.max(0.5, pq * 0.8);
+    if (avg > 34 && pq > 0.5) pq = Math.max(0.5, pq * 0.8);
     else if (avg < 20 && pq < 1) pq = Math.min(1, pq * 1.12);
     if (pq !== this._pq) { this._pq = pq; this.resize(); }
   }
@@ -781,21 +826,23 @@ export class Engine {
       const d = this.duration();
       if (this.bufMode && this.ac) this.t = this._bt0 + Math.max(0, this._acNow() - this._acT0); // ses saati
       else this.t = this._t0 + (performance.now() - this._n0) / 1000;
-      if (this.t >= d) {
-        this.t = d;
+      const end = this._recordEnd ?? d;
+      if (this.t >= end) {
+        this.t = end;
         this.playing = false;
         this._fq = null;
         this.resize();
         this._stopBuf();
-        this.sync(this.t);
-        this.draw(Math.max(0, d - 0.001)); // son kare siyah kalmasın
+        const last = Math.max(0, end - 0.001);
+        this.sync(last);
+        this.draw(last, d); // son kare siyah kalmasın
         if (this.onTime) this.onTime(this.t);
         if (this.onEnd) this.onEnd();
         return;
       }
       this.sync(this.t);
       if (!this.exporting) this._adaptQuality(performance.now());
-      if (!this.holdSkip(this.t)) this.draw();
+      if (!this.holdSkip(this.t)) this.draw(this.t, d);
       this._audioTick(1 / 60);
       if (this.onTime) this.onTime(this.t);
     } else {
@@ -803,7 +850,7 @@ export class Engine {
       if (!this._needDraw) return;
       this._needDraw = false;
       const d = this.duration();
-      this.draw(this.t >= d ? Math.max(0, d - 0.001) : this.t);
+      this.draw(this.t >= d ? Math.max(0, d - 0.001) : this.t, d);
     }
   }
 
@@ -832,55 +879,67 @@ export class Engine {
         console.warn('Kare kare dışa aktarma olmadı, eski yönteme geçiliyor', e);
         try { (await import('./guard.js')).logError('export-offline', e); } catch (_) { /* yoksay */ }
         if (opts.shouldCancel?.()) return null;
-        opts.onStage?.(opts.range ? 'Uyumluluk modu: bu cihazda aralık seçilemiyor, tüm video kaydediliyor…' : 'Uyumluluk modu: gerçek zamanlı kayıt…');
+        opts.onStage?.('Uyumluluk modu: gerçek zamanlı kayıt…');
       }
     }
     return this.exportRealtime(opts);
   }
 
-  async exportRealtime({ res = 1, fps = 30, bitrate = 10e6, abr = 192000, onProgress, shouldCancel } = {}) {
+  async exportRealtime({ res = 1, fps = 30, bitrate = 10e6, abr = 192000, range = null, onProgress, shouldCancel } = {}) {
     if (!window.MediaRecorder || !this.canvas.captureStream) throw new Error('Bu cihaz video kaydını desteklemiyor.');
-    this.playing = false;
-    this.ensureAudio();
-    const oldScale = this.baseScale;
-    this.exporting = true;
-    this.resize(res);
-    const mime = Engine.pickMime();
-    const stream = this.canvas.captureStream(fps);
-    if (this.recDest) this.recDest.stream.getAudioTracks().forEach((tr) => stream.addTrack(tr));
-    const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: bitrate, audioBitsPerSecond: abr } : undefined);
-    const chunks = [];
-    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-    const done = new Promise((resolve) => { rec.onstop = resolve; });
-
-    // başa sar ve medyanın hazır olmasını bekle
-    this.seek(0);
-    await new Promise((r) => setTimeout(r, 600));
-    this.draw(0);
     const d = this.duration();
-    rec.start(250);
-    this.play();
-    let cancelled = false;
-    await new Promise((resolve) => {
-      const check = () => {
-        if (shouldCancel && shouldCancel()) { cancelled = true; this.playing = false; resolve(); return; }
-        if (onProgress) onProgress(clamp(this.t / d));
-        if (!this.playing) { resolve(); return; }
-        setTimeout(check, 100);
-      };
-      check();
-    });
-    await new Promise((r) => setTimeout(r, 300));
-    rec.stop();
-    await done;
-    stream.getVideoTracks().forEach((tr) => tr.stop());
-    this.exporting = false;
-    this.resize(oldScale);
+    const [start, end] = exportRange(d, range);
     this.pause();
-    if (cancelled) return null;
-    const type = (mime || 'video/webm').split(';')[0];
-    let blob = new Blob(chunks, { type });
-    if (type.includes('webm')) { try { const { fixWebmDuration } = await import('./webmfix.js'); blob = await fixWebmDuration(blob, d * 1000); } catch (_) { /* yoksay */ } }
-    return { blob, ext: type.includes('mp4') ? 'mp4' : 'webm' };
+    this.ensureAudio();
+    const oldScale = this.baseScale, oldTime = this.t;
+    this.exporting = true;
+    let stream, rec;
+    try {
+      this.resize(res);
+      const mime = Engine.pickMime();
+      stream = this.canvas.captureStream(fps);
+      if (this.recDest) this.recDest.stream.getAudioTracks().forEach((tr) => stream.addTrack(tr));
+      rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: bitrate, audioBitsPerSecond: abr } : undefined);
+      const chunks = [];
+      let recError = null;
+      rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+      const done = new Promise((resolve) => { rec.onstop = resolve; rec.onerror = (e) => { recError = e.error || new Error('Video kaydı kesildi.'); resolve(); }; });
+
+      this.seek(start);
+      await new Promise((r) => setTimeout(r, 600));
+      if (shouldCancel?.()) return null;
+      this.draw(start, d);
+      this._recordEnd = end;
+      rec.start(250);
+      this.play({ restartAtEnd: false });
+      let cancelled = false;
+      await new Promise((resolve) => {
+        const check = () => {
+          if (shouldCancel?.()) { cancelled = true; resolve(); return; }
+          onProgress?.(clamp((this.t - start) / (end - start)));
+          if (!this.playing || recError) { resolve(); return; }
+          requestAnimationFrame(check);
+        };
+        check();
+      });
+      if (rec.state !== 'inactive') rec.stop();
+      await done;
+      if (recError) throw recError;
+      if (cancelled) return null;
+      if (this.t < end - 0.05) throw new Error('Video tamamlanmadan kayıt durdu.');
+      const type = (rec.mimeType || mime || 'video/webm').split(';')[0];
+      let blob = new Blob(chunks, { type });
+      if (!blob.size) throw new Error('Video kaydı oluşturulamadı.');
+      if (type.includes('webm')) { try { const { fixWebmDuration } = await import('./webmfix.js'); blob = await fixWebmDuration(blob, (end - start) * 1000); } catch (_) { /* yoksay */ } }
+      return { blob, ext: type.includes('mp4') ? 'mp4' : 'webm' };
+    } finally {
+      this._recordEnd = null;
+      if (rec && rec.state !== 'inactive') { try { rec.stop(); } catch (_) { /* yoksay */ } }
+      stream?.getVideoTracks().forEach((tr) => tr.stop());
+      this.exporting = false;
+      this.pause();
+      this.resize(oldScale);
+      this.seek(oldTime);
+    }
   }
 }

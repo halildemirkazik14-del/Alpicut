@@ -17,8 +17,10 @@ export const clone = (o) => JSON.parse(JSON.stringify(o));
 
 export function fmt(t, dec = true) {
   t = Math.max(0, t || 0);
-  const m = Math.floor(t / 60), s = t - m * 60;
-  return `${String(m).padStart(2, '0')}:${dec ? s.toFixed(1).padStart(4, '0') : String(Math.floor(s)).padStart(2, '0')}`;
+  const ticks = dec ? Math.round(t * 10) : Math.floor(t);
+  const base = dec ? 10 : 1;
+  const m = Math.floor(ticks / (60 * base)), s = (ticks % (60 * base)) / base;
+  return `${String(m).padStart(2, '0')}:${dec ? s.toFixed(1).padStart(4, '0') : String(s).padStart(2, '0')}`;
 }
 
 let toastTimer = null;
