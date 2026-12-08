@@ -3,7 +3,7 @@
 import { app, $, h, fmt } from './state.js';
 import { I } from './icons.js';
 
-let ui = null, hideT = null, raf = null;
+let ui = null, hideT = null, raf = null, offs = [];
 
 export const isFull = () => !!ui;
 
@@ -47,6 +47,16 @@ export function enterFull() {
     const pi = E.playing ? 'pause' : 'play';
     if (play.dataset.i !== pi) { play.innerHTML = I[pi]; play.dataset.i = pi; }
   };
+  // Masaüstü: Esc, çift tıklama veya pencerenin tam ekrandan çıkması da kapatır; fare kıpırdayınca kontroller görünür
+  const on = (t, ev, fn) => { t.addEventListener(ev, fn); offs.push(() => t.removeEventListener(ev, fn)); };
+  on(document, 'keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); exitFull(); }
+    else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); play.click(); }
+  });
+  on(ui, 'dblclick', (e) => { e.preventDefault(); exitFull(); });
+  on(ui, 'mousemove', () => poke());
+  let wasFull = false;
+  on(document, 'fullscreenchange', () => { if (document.fullscreenElement) wasFull = true; else if (wasFull) exitFull(); });
   tick();
   setTimeout(() => { app.fitStage(); if (!app.engine.playing) app.play(); }, 60);
   poke();
@@ -63,6 +73,7 @@ function poke() {
 export function exitFull(fromPop = false) {
   if (!ui) return;
   cancelAnimationFrame(raf); clearTimeout(hideT);
+  offs.forEach((f) => f()); offs = [];
   ui.remove(); ui = null;
   app.fsRot = false;
   $('previewWrap').classList.remove('fs-rot');
