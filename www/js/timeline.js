@@ -258,7 +258,15 @@ export function bindTimeline() {
   const HOLD_MS = 550;
   let press = null;
   const cancelPress = () => { if (press) { clearTimeout(press.timer); press = null; } };
-  inner.addEventListener('contextmenu', (e) => { if (e.target.closest('.item')) e.preventDefault(); });
+  inner.addEventListener('contextmenu', (e) => {
+    const it = e.target.closest('.item');
+    if (!it) return;
+    e.preventDefault();
+    if (e.pointerType === 'touch' || app.multi || press) return; // dokunmatikte basılı tutma zaten menüyü açar
+    const s = it.dataset.type === 'subs' ? { type: 'subs', id: 'subs' } : { type: it.dataset.type, id: it.dataset.id };
+    if (!(app.sel?.type === s.type && app.sel?.id === s.id)) app.select(s, false);
+    app.itemMenu({ x: e.clientX, y: Math.max($('timeline').getBoundingClientRect().top, it.getBoundingClientRect().top) });
+  });
   inner.addEventListener('pointerdown', (e) => {
     cancelPress();
     if (app.multi || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -286,11 +294,18 @@ export function bindTimeline() {
   sc.addEventListener('scroll', cancelPress, { passive: true });
 
   inner.addEventListener('pointerdown', (e) => {
-    const it = e.target.closest('.item.sel');
-    if (!it) return;
+    const mouse = e.pointerType !== 'touch' && e.pointerType !== 'pen';
+    if (mouse && e.button !== 0) return;
+    // fare: seçili olmayan öğe de tutulup hemen taşınabilir (telefondaki "önce seç, sonra basılı tut" gerekmez)
+    const it = e.target.closest(mouse && !app.multi ? '.item' : '.item.sel');
+    if (!it || it.dataset.type === 'subs') return;
     const type = it.dataset.type, id = it.dataset.id;
     const obj = findItem(type, id);
     if (!obj) return;
+    if (mouse && !it.classList.contains('sel')) {
+      if (type === 'clip' && !e.target.closest('[data-h]')) return;
+      app.select({ type, id }, false);
+    }
     if (obj.locked) { return; }
     const hd = e.target.closest('[data-h]');
     const mode = hd ? hd.dataset.h : 'move';
@@ -298,7 +313,7 @@ export function bindTimeline() {
     if (app.engine.playing) app.pause();
     // v1.5 güvenli sürükleme: kenar tutamaçları hemen çalışır; gövdeyi taşımak için ~0.3 sn basılı tut.
     // Böylece zaman çizelgesini kaydırırken öğeler yanlışlıkla kaymaz.
-    const d = { it, type, obj, mode, x0: e.clientX, y0: e.clientY, o: clone(obj), moved: false, left0: parseFloat(it.style.left), w0: parseFloat(it.style.width), id: e.pointerId, active: mode !== 'move' };
+    const d = { it, type, obj, mode, x0: e.clientX, y0: e.clientY, o: clone(obj), moved: false, left0: parseFloat(it.style.left), w0: parseFloat(it.style.width), id: e.pointerId, active: mode !== 'move' || mouse };
     if (d.active) { e.preventDefault(); try { it.setPointerCapture(e.pointerId); } catch (_) { /* yoksay */ } }
     else {
       d.hold = setTimeout(() => {

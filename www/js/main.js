@@ -927,6 +927,51 @@ function bindPreview() {
   };
   wrap.addEventListener('pointerup', up);
   wrap.addEventListener('pointercancel', up);
+
+  // Fare tekerleği (masaüstü): iki parmakla yapılanların karşılığı.
+  // Seçili katman: tekerlek = büyüt/küçült, Shift (veya Alt) + tekerlek = döndür. Seçili klip: tekerlek = klibi yakınlaştır.
+  let wheelT = null, wheelKind = '';
+  const wheelCommit = (kind) => {
+    wheelKind = kind;
+    clearTimeout(wheelT);
+    wheelT = setTimeout(() => { wheelT = null; commit(); refreshSheet(); undoToast(wheelKind); }, 450);
+  };
+  wrap.addEventListener('wheel', (e) => {
+    if (!app.P || g || e.target.closest('.panel-dock, .view-reset')) return;
+    const dy = e.deltaY || e.deltaX; // Shift+tekerlek Windows'ta yatay kaydırmaya dönüşür
+    if (!dy) return;
+    const L = app.sel?.type === 'layer' ? selected() : null;
+    if (L && !L.locked && app.engine.t >= L.start && app.engine.t <= L.end && L.kind !== 'fx' && L.kind !== 'adjust') {
+      e.preventDefault();
+      if (app.engine.playing) app.pause();
+      const lt = app.engine.t - L.start, kv = layerAt(L, app.engine.t);
+      if (e.shiftKey || e.altKey) {
+        let rot = Math.round((kv.rot || 0) + (dy > 0 ? 3 : -3));
+        if (Math.abs(rot) < 2) rot = 0;
+        writeK(L, 'rot', lt, rot);
+        wheelCommit('Döndürüldü');
+      } else {
+        const f = Math.exp(-Math.max(-100, Math.min(100, dy)) * 0.0015);
+        const k = sizeKey(L);
+        if (hasKeys(L, 's') || app.autoKey) setKey(L, 's', lt, Math.max(0.05, Math.min(4, kv.s * f)));
+        else if (k === 'size') L[k] = Math.round(Math.max(16, Math.min(L.kind === 'sticker' ? 1200 : 400, (L[k] ?? 60) * f)));
+        else L[k] = Math.max(0.05, Math.min(4, (L[k] ?? 1) * f));
+        wheelCommit('Boyut değişti');
+      }
+      app.engine.requestDraw(); updateKfBar();
+      return;
+    }
+    const SC = activeSelClip();
+    if (SC) {
+      e.preventDefault();
+      if (app.engine.playing) app.pause();
+      const lt = app.engine.t - SC.start, ck = clipAt(SC.c, lt);
+      const f = Math.exp(-Math.max(-100, Math.min(100, dy)) * 0.0015);
+      writeK(SC.c, 'zoom', lt, +Math.max(0.5, Math.min(3, ck.zoom * f)).toFixed(3));
+      app.engine.requestDraw(); updateKfBar();
+      wheelCommit('Kadraj değişti');
+    }
+  }, { passive: false });
 }
 
 function undoToast(msg) { toast(msg, 3200, { label: 'Geri al', fn: undo }); }
